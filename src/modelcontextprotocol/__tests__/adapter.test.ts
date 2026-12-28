@@ -44,37 +44,67 @@ describe("MCP tool results", () => {
 
   it.each([
     {
+      name: "node SDK error",
       thrown: new APIError(404, { details: "private" }, undefined, undefined),
-      hint: "HTTP 404",
+      message: "Knock API request failed (HTTP 404).",
     },
     {
+      name: "management SDK error",
       thrown: new ManagementError(
         422,
         { message: "private" },
         undefined,
         undefined
       ),
-      hint: "HTTP 422",
+      message: "Knock API request failed (HTTP 422).",
     },
     {
+      name: "node SDK error without status",
+      thrown: new APIError(
+        undefined,
+        { details: "private" },
+        undefined,
+        undefined
+      ),
+      message: "Knock API request failed.",
+    },
+    {
+      name: "management SDK error without status",
+      thrown: new ManagementError(
+        undefined,
+        { message: "private" },
+        undefined,
+        undefined
+      ),
+      message: "Knock API request failed.",
+    },
+    {
+      name: "plain Error with additional properties",
       thrown: Object.assign(new Error("No email channels found"), {
         details: "private",
       }),
-      hint: "No email channels found",
+      message: "Knock API request failed.",
     },
-    { thrown: { details: "private" }, hint: "unknown error" },
+    {
+      name: "plain Error with sensitive message",
+      thrown: new Error('Request failed: {"details":"private"}'),
+      message: "Knock API request failed.",
+    },
+    {
+      name: "non-Error throw",
+      thrown: { details: "private" },
+      message: "Knock API request failed.",
+    },
   ])(
-    "flags a failure and returns only the message ($hint)",
-    async ({ thrown, hint }) => {
+    "flags a failure and returns a safe message ($name)",
+    async ({ thrown, message }) => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       const tool = makeTool(async () => {
         throw thrown;
       });
       const result = await callTool(tool);
       expect(result.isError).toBe(true);
-      expect(result.content).toEqual([
-        { type: "text", text: expect.stringContaining(hint) },
-      ]);
+      expect(result.content).toEqual([{ type: "text", text: message }]);
       expect(JSON.stringify(result)).not.toContain("private");
     }
   );

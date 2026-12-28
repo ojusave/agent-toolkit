@@ -22,9 +22,9 @@ export class KnockMcpServer extends McpServer {
           const res = await tool.bindExecute(knockClient, config)(arg);
 
           if (isToolFailure(res)) {
-            // SDK error messages can contain the entire response body.
-            const { error, message } = res;
-            let text = message;
+            // Error messages can contain response data.
+            const { error } = res;
+            let text = "Knock API request failed.";
             if (error instanceof APIError || error instanceof ManagementError) {
               text = error.status
                 ? `Knock API request failed (HTTP ${error.status}).`
