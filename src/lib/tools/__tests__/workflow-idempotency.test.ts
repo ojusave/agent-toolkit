@@ -1,5 +1,6 @@
 import { Knock } from "@knocklabs/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { zodToJsonSchema } from "zod-to-json-schema";
 
 import type { KnockClient } from "../../knock-client.js";
 import { workflowAsTool } from "../workflows-as-tools.js";
@@ -88,6 +89,56 @@ describe.each(cases)("$name idempotency", ({ tool, input }) => {
     expect(
       parse({ idempotencyKey: "x".repeat(255) }).idempotencyKey
     ).toHaveLength(255);
+  });
+
+  const invalidKeys = [" ", " op", "op ", " op ", "\top", "op\t", "op\n"];
+
+  it("rejects surrounding whitespace rather than normalizing keys", () => {
+    for (const idempotencyKey of invalidKeys) {
+      expect(() => parse({ idempotencyKey })).toThrow();
+    }
+    expect(parse({ idempotencyKey: "op" }).idempotencyKey).toBe("op");
+  });
+
+  it("exposes the key constraint in generated JSON Schema", () => {
+    expect(zodToJsonSchema(tool.parameters!)).toMatchObject({
+      properties: {
+        idempotencyKey: {
+          type: "string",
+          minLength: 1,
+          maxLength: 255,
+          pattern: expect.any(String),
+        },
+      },
+    });
+  });
+
+  it("rejects invalid keys before sending when execution bypasses parsing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = createApiFixture();
+    const run = tool.bindExecute(api.createClient(), {});
+
+    for (const idempotencyKey of invalidKeys) {
+      expect(await run({ ...input, idempotencyKey })).toHaveProperty("error");
+    }
+    expect(api.requests).toHaveLength(0);
+    expect(api.effectCount()).toBe(0);
+  });
+
+  it("preserves an interior space through a lost-response retry", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = createApiFixture(true);
+    const args = parse({ idempotencyKey: "order confirmation" });
+
+    expect(await tool.bindExecute(api.createClient(), {})(args)).toHaveProperty(
+      "error"
+    );
+    expect(await tool.bindExecute(api.createClient(), {})(args)).toBe("run_1");
+    expect(api.requests.map(({ key }) => key)).toEqual([
+      "order confirmation",
+      "order confirmation",
+    ]);
+    expect(api.effectCount()).toBe(1);
   });
 
   it("sends the caller's key as a header, not as workflow data", async () => {

@@ -52,6 +52,9 @@ function workflowAsTool(workflow: Workflow) {
         .describe("The tenant ID to trigger the workflow for."),
     }),
     execute: (knockClient, config) => async (params) => {
+      const idempotencyKey = workflowIdempotencyKeySchema.parse(
+        params.idempotencyKey
+      );
       const publicClient = await knockClient.publicApi(params.environment);
 
       const result = await publicClient.workflows.trigger(
@@ -63,8 +66,8 @@ function workflowAsTool(workflow: Workflow) {
           tenant: params.tenant ?? config.tenantId,
         },
         // Use the header explicitly: older supported SDKs ignore idempotencyKey.
-        params.idempotencyKey
-          ? { headers: { "Idempotency-Key": params.idempotencyKey } }
+        idempotencyKey
+          ? { headers: { "Idempotency-Key": idempotencyKey } }
           : undefined
       );
 

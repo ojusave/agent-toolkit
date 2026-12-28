@@ -73,7 +73,8 @@ including any defaults supplied by configuration. Use a different key for a new
 notification, even if its contents are identical. Generated workflow tools take
 the same key but do not need `workflowKey`.
 
-Keys must contain 1–255 characters. Under
+Keys must contain 1–255 characters with no surrounding whitespace. Padded or
+blank keys are rejected rather than trimmed; interior spaces are preserved. Under
 [Knock's idempotency contract](https://docs.knock.app/api-reference/overview/idempotent-requests),
 successful responses are cached for 24 hours by default; repeating an identical
 request with the same key within that window returns the original response.
