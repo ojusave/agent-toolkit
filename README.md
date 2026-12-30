@@ -55,7 +55,9 @@ It's possible to pass additional context to the configuration of each library to
 
 `trigger_workflow` and the generated workflow tools accept an optional
 `idempotencyKey`. The toolkit forwards it as Knock's `Idempotency-Key` request
-header. For example:
+header and sets the SDK request option to the same value. This works with older
+SDKs that ignore the option and newer SDKs that otherwise generate their own
+key. For example:
 
 ```json
 {
@@ -83,7 +85,10 @@ cached. After the window expires, the key no longer guarantees duplicate
 prevention. A timeout alone does not establish that the workflow failed.
 
 This option does not add a durable client store or a read-only outcome lookup.
-Calls without a key retain their existing behavior.
+Calls without a key leave request options unchanged. The locked SDK (1.10.3)
+sends no idempotency header in this case; newer SDKs (such as 1.41.1) generate
+a fresh key per call. Neither behavior provides a stable key across separate
+tool calls; applications must supply their own key to retry safely.
 
 ### Model Context Protocol (MCP)
 

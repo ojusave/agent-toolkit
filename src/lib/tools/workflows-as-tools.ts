@@ -65,9 +65,9 @@ function workflowAsTool(workflow: Workflow) {
           data: params.data,
           tenant: params.tenant ?? config.tenantId,
         },
-        // Use the header explicitly: older supported SDKs ignore idempotencyKey.
+        // Keep the SDK option and header in sync across supported SDK versions.
         idempotencyKey
-          ? { headers: { "Idempotency-Key": idempotencyKey } }
+          ? { idempotencyKey, headers: { "Idempotency-Key": idempotencyKey } }
           : undefined
       );
 

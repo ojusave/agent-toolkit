@@ -143,12 +143,19 @@ describe.each(cases)("$name idempotency", ({ tool, input }) => {
 
   it("sends the caller's key as a header, not as workflow data", async () => {
     const api = createApiFixture();
+    const client = api.createClient();
+    const sdk = await client.publicApi();
+    const trigger = vi.spyOn(sdk.workflows, "trigger");
     const result = await tool.bindExecute(
-      api.createClient(),
+      client,
       {}
     )(parse({ idempotencyKey: "order-123:welcome", data: { orderId: "123" } }));
 
     expect(result).toBe("run_1");
+    expect(trigger).toHaveBeenCalledWith("welcome", expect.any(Object), {
+      idempotencyKey: "order-123:welcome",
+      headers: { "Idempotency-Key": "order-123:welcome" },
+    });
     expect(api.requests).toEqual([
       {
         key: "order-123:welcome",
@@ -200,9 +207,40 @@ describe.each(cases)("$name idempotency", ({ tool, input }) => {
 
   it("continues to accept calls without a key", async () => {
     const api = createApiFixture();
-    expect(await tool.bindExecute(api.createClient(), {})(parse())).toBe(
-      "run_1"
+    const client = api.createClient();
+    const sdk = await client.publicApi();
+    const trigger = vi.spyOn(sdk.workflows, "trigger");
+    const run = tool.bindExecute(client, {});
+
+    expect(await run(parse())).toBe("run_1");
+    expect(await run(parse())).toBe("run_2");
+    expect(trigger).toHaveBeenNthCalledWith(
+      1,
+      "welcome",
+      expect.any(Object),
+      undefined
     );
-    expect(api.requests[0].body).toEqual({ recipients: ["user_1"] });
+    expect(trigger).toHaveBeenNthCalledWith(
+      2,
+      "welcome",
+      expect.any(Object),
+      undefined
+    );
+
+    // Compare with the installed SDK's native no-key behavior. Older SDKs
+    // send no header; newer ones generate a distinct key for each call.
+    await sdk.workflows.trigger("welcome", { recipients: ["user_1"] });
+    const [first, second, native] = api.requests;
+    expect(first.body).toEqual({ recipients: ["user_1"] });
+    expect(second.body).toEqual(first.body);
+    if (native.key === null) {
+      expect([first.key, second.key]).toEqual([null, null]);
+    } else {
+      for (const key of [native.key, first.key, second.key]) {
+        expect(key).toMatch(/^stainless-node-retry-.+$/);
+      }
+      expect(new Set([first.key, second.key, native.key]).size).toBe(3);
+    }
+    expect(api.effectCount()).toBe(3);
   });
 });
